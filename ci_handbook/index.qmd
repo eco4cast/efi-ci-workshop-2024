@@ -10,9 +10,10 @@ format:
          repo: eco4cast/efi-ci-workshop-2024
 listing: 
   contents: 
+    - "dependencies.qmd"
+    - "workflow_design.qmd" 
     - "model-output-standards.qmd"
     - "design_justice.qmd" 
-    - "workflow_design.qmd" 
     - "modularity.qmd" 
     - "data_standards.qmd" 
     - "cloud_computing.qmd" 

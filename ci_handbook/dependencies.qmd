@@ -1,0 +1,429 @@
+---
+title: "{{< fa arrow-right >}} Managing dependencies"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-position: left
+reading-time: true
+image: "../images/parquet.png"
+---
+
+# Why manage dependencies?
+
+The main reason to track dependencies is to make sure your forecast continues to work even as the underlying computational environment changes.
+There are many ways that the computational environment can change:
+
+- **Updates to your language's package library**. A single shared library of packages for all your work is the default configuration for the built-in package managers in both R and Python (as well as system-wide package managers like macOS homebrew or `apt/deb/dnf/yum/pacman` in Linux distributions). This is convenient for quick scripting and general-purpose work. However, it makes you susceptible to unexpected changes to package versions when making any changes to the library (including installing new packages).
+    - **Scenario**: You have the R package `dplyr v1.1.0` installed to your system library. For an unrelated project, you install a new package for genomic analysis that uses some new `dplyr` features and depends on `dplyr >= 1.2.0`, which causes your `dplyr` version to get upgraded. Now, your forecast code stops working due to [subtle breaking changes in the behavior of `dplyr::if_else` introduced in version 1.2.0][dplyr-1.2-ifelse].
+- **Updates to your programming language**. Programming languages also routinely introduce breaking changes across versions. Because programming languages (especially, widely-used ones like Python, R, and Julia) have much wider audiences, these changes are usually carefully thought-out and communicated well in advance (often, via deprecation warnings introduced a few versions in advance). However, unless you follow programming language changelogs very closely (which most people don't!), surprises are inevitable.
+    - **Scenario**: You follow cybersecurity best practices and regularly update your macOS computer's system libraries to their latest versions by running `brew update && brew upgrade`. However, you installed python without pinning it to a specific version, so your latest `brew upgrade` command updates your system-wide Python installation from version 3.13 to 3.14. Now, due to a [subtle change in the internals of Python's built-in async capabilities][python-async], your automated forecast code that relied on the FLUXNET shuttle data retrieval package breaks with a somewhat cryptic error message.
+- **Moving your work to a new personal computer**: Unless you are running your code in a container or virtual machine (and, in some cases, even then!), the software behind your forecast interacts with the underlying operating system many small ways.
+    - **Scenario**: TODO
+- **Moving your work to an institutional high-performance computing cluster**: Although powerful and cost-effective, institutional HPCs introduce a number of portability challenges for scientific computing workflows developed on personal computers. HPCs almost universally run Linux, whereas most personal computers run either Windows or macOS. The versions of the Linux operating system on HPCs are often relatively old, which can lead to issues with newer libraries that depend on the C standard library (`libc`). More importantly, shared systems like HPCs do not grant users administrative permissions (i.e., ability to execute `sudo` commands) that are used for system-level installations. Many HPC systems provide many different versions of libraries through [environment modules][envmodules] (e.g., `module load` commands), which can be convenient but also restrict users to a limited set of specific versions of libraries, often do not include *all* of the libraries a particular analysis might need, and interact in confusing ways with other approaches to package management.
+    - **Scenario**: TODO
+    - See also the HPC section (TODO).
+- **Sharing your forecast with others**: In all of the examples above, despite the various challenges, you have some control over (or at least, knowledge of and access to) the system where your forecast will be running, along with the ability to debug various issues interactively. However, when distributing forecasts to other users --- especially, when making a forecast publicly available through a service like GitHub or Zenodo --- you have no control over, access to, or even knowledge of your users' systems. Instead, you must rely on either detailed and highly generic documentation or (preferably) standard methods and tooling for dependency management.
+    - **Scenario**: TODO
+
+[dplyr-1.2-ifelse]: https://dplyr.tidyverse.org/news/index.html#newly-breaking-1-2-0
+[python-async]: https://docs.python.org/3/library/asyncio-eventloop.html#asyncio.get_event_loop
+[fluxnet-shuttle-issue]: https://github.com/fluxnet/shuttle/issues/147
+[envmodules]: https://en.wikipedia.org/wiki/Environment_Modules_(software)
+
+# Techniques for dependency management
+
+## Document your environment
+
+A minimally intrusive way to at least mitigate some of the issues listed above is to thoroughly capture and document the characteristics of your execution environment.
+This can be done through a combination of commands that describe various characteristics of the environment. 
+While this does not inherently solve most dependency management problems, the complete snapshots of the system state are very useful for diagnosing issues or changes and can be used as a reference (via a variety of techniques, though usually with at least some manual effort) to get a new computational environment back to a working state.
+
+In addition to the automated tooling described elsewhere in this section, do not underestimate the value of a basic, human-readable "README" that describes your dependencies.
+Here are some examples of README snippets that are simple but incredibly helpful to getting a project working:
+- "You will need `sf` compiled against GDAL >= 3.10."
+- "This code has been developed on a MacBook M3 running macOS Sonoma. It has not been tested on other operating systems or CPU architectures."
+- "This code expects the `sipnet` executable to be available on the `PATH`. See 'this link' for instructions for downloading, compiling, and installing `sipnet`"
+
+### In R
+
+The built-in command `sessionInfo()` provides a detailed description of your computational environment, including all loaded packages and their versions, as in the example below:
+
+```r
+library(dplyr)
+library(ggplot2)
+library(cli)
+
+sessionInfo()
+# R version 4.6.1 (2026-06-24)
+# Platform: x86_64-pc-linux-gnu
+# Running under: Arch Linux
+# 
+# Matrix products: default
+# BLAS:   /usr/lib/libblas.so.3.12.0 
+# LAPACK: /usr/lib/liblapack.so.3.12.0  LAPACK version 3.12.0
+# 
+# locale:
+#  [1] LC_CTYPE=en_US.UTF-8       LC_NUMERIC=C               LC_TIME=en_US.UTF-8        LC_COLLATE=en_US.UTF-8     LC_MONETARY=en_US.UTF-8   
+#  [6] LC_MESSAGES=en_US.UTF-8    LC_PAPER=en_US.UTF-8       LC_NAME=C                  LC_ADDRESS=C               LC_TELEPHONE=C            
+# [11] LC_MEASUREMENT=en_US.UTF-8 LC_IDENTIFICATION=C       
+# 
+# time zone: America/New_York
+# tzcode source: system (glibc)
+# 
+# attached base packages:
+# [1] stats     graphics  grDevices utils     datasets  methods   base     
+# 
+# other attached packages:
+# [1] cli_3.6.6      ggplot2_4.0.3  dplyr_1.2.1    nvimcom_0.9.96
+# 
+# loaded via a namespace (and not attached):
+#  [1] RColorBrewer_1.1-3 R6_2.6.1           tidyselect_1.2.1   farver_2.1.2       magrittr_2.0.5     gtable_0.3.6       glue_1.8.1        
+#  [8] tibble_3.3.1       parallel_4.6.1     pkgconfig_2.0.3    generics_0.1.4     lifecycle_1.0.5    S7_0.2.2           scales_1.4.0      
+# [15] grid_4.6.1         vctrs_0.7.3        withr_3.0.3        compiler_4.6.1     tools_4.6.1        pillar_1.11.1      rlang_1.3.0       
+```
+
+The `devtools::session_info()` command (requires the third-party `devtools` package) provides similar information in a different format, along with some additional useful details like the source of the installed package and the location(s) that are searched for R packages (which can be very useful for debugging package installation issues in nonstandard environments):
+
+```r
+devtools::session_info()
+# ─ Session info ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+#  setting  value
+#  version  R version 4.6.1 (2026-06-24)
+#  os       Arch Linux
+#  system   x86_64, linux-gnu
+#  ui       X11
+#  language (EN)
+#  collate  en_US.UTF-8
+#  ctype    en_US.UTF-8
+#  tz       America/New_York
+#  date     2026-08-17
+#  pandoc   3.10.2 @ /usr/bin/pandoc
+#  quarto   1.10.18 @ /usr/bin/quarto
+# 
+# ─ Packages ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+#  package      * version date (UTC) lib source
+#  cachem         1.1.0   2024-05-16 [1] CRAN (R 4.6.1)
+#  cli          * 3.6.6   2026-04-09 [1] CRAN (R 4.6.1)
+#  devtools       2.5.2   2026-04-30 [1] CRAN (R 4.6.1)
+#  dplyr        * 1.2.1   2026-04-03 [1] CRAN (R 4.6.1)
+#  ellipsis       0.3.3   2026-04-04 [1] CRAN (R 4.6.1)
+#  farver         2.1.2   2024-05-13 [1] CRAN (R 4.6.1)
+#  fastmap        1.2.0   2024-05-15 [1] CRAN (R 4.6.1)
+#  fs             2.1.0   2026-04-18 [1] CRAN (R 4.6.1)
+#  generics       0.1.4   2025-05-09 [1] CRAN (R 4.6.1)
+#  ggplot2      * 4.0.3   2026-04-22 [1] CRAN (R 4.6.1)
+#  glue           1.8.1   2026-04-17 [1] CRAN (R 4.6.1)
+#  gtable         0.3.6   2024-10-25 [1] CRAN (R 4.6.1)
+#  lifecycle      1.0.5   2026-01-08 [1] CRAN (R 4.6.1)
+#  magrittr       2.0.5   2026-04-04 [1] CRAN (R 4.6.1)
+#  memoise        2.0.1   2021-11-26 [1] CRAN (R 4.6.1)
+#  nvimcom      * 0.9.96  2026-08-03 [1] local
+#  pak            0.11.1  2026-07-22 [1] CRAN (R 4.6.1)
+#  pillar         1.11.1  2025-09-17 [1] CRAN (R 4.6.1)
+#  pkgbuild       1.4.8   2025-05-26 [1] CRAN (R 4.6.1)
+#  pkgconfig      2.0.3   2019-09-22 [1] CRAN (R 4.6.1)
+#  pkgload        1.5.3   2026-06-15 [1] CRAN (R 4.6.1)
+#  purrr          1.2.2   2026-04-10 [1] CRAN (R 4.6.1)
+#  R6             2.6.1   2025-02-15 [1] CRAN (R 4.6.1)
+#  RColorBrewer   1.1-3   2022-04-03 [1] CRAN (R 4.6.1)
+#  rlang          1.3.0   2026-07-05 [1] CRAN (R 4.6.1)
+#  S7             0.2.2   2026-04-22 [1] CRAN (R 4.6.1)
+#  scales         1.4.0   2025-04-24 [1] CRAN (R 4.6.1)
+#  sessioninfo    1.2.4   2026-06-04 [1] CRAN (R 4.6.1)
+#  tibble         3.3.1   2026-01-11 [1] CRAN (R 4.6.1)
+#  tidyselect     1.2.1   2024-03-11 [1] CRAN (R 4.6.1)
+#  usethis        3.2.1   2025-09-06 [1] CRAN (R 4.6.1)
+#  vctrs          0.7.3   2026-04-11 [1] CRAN (R 4.6.1)
+#  withr          3.0.3   2026-06-19 [1] CRAN (R 4.6.1)
+# 
+#  [1] /home/ashiklom/R/x86_64-pc-linux-gnu-library/4.6
+#  [2] /usr/lib/R/library
+#  * ── Packages attached to the search path.
+# 
+# ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+```
+
+### In Python
+
+Python has no built-in equivalent for R's `sessionInfo`, but one can combine several capabilities from the standard library to reproduce some of the functionality:
+
+```python
+# Standard library
+import platform
+import sys
+import importlib.metadata
+
+# Third-party packages loaded as examples
+import geopandas as gpd
+from matplotlib import pyplot as plt
+
+print(f"Platform: {platform.platform()}")
+print(f"Python: {sys.version}")
+
+print("----")
+print("System paths:")
+for path in sys.path:
+    if path:
+        print(path)
+
+print("----")
+print("Package versions:")
+for pkg in ["geopandas", "matplotlib"]:
+    print(f"{pkg} {importlib.metadata.version(pkg)}")
+print("----")
+
+```
+
+The script above will produce output like the following:
+
+```
+Platform: Linux-7.1.8-arch1-3-x86_64-with-glibc2.44
+Python: 3.12.13 (main, Mar 10 2026, 18:17:25) [Clang 21.1.4 ]
+----
+System paths:
+/home/test_user/scratch
+/home/test_user/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python312.zip
+/home/test_user/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12
+/home/test_user/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/lib/python3.12/lib-dynload
+/home/test_user/.cache/uv/environments-v2/py-session-info-2fdcc4cb41bcae8d/lib/python3.12/site-packages
+----
+Package versions:
+geopandas 1.1.4
+matplotlib 3.11.1
+----
+```
+
+Some of this information is compactly presented by the third-party [`session_info`](https://pypi.org/project/session-info/) module:
+
+```python
+import geopandas as gpd
+from matplotlib import pyplot as plt
+import session_info
+
+session_info.show()
+# -----
+# geopandas           1.1.4
+# matplotlib          3.11.1
+# session_info        v1.0.1
+# -----
+# Python 3.12.13 (main, Mar 10 2026, 18:17:25) [Clang 21.1.4 ]
+# Linux-7.1.8-arch1-3-x86_64-with-glibc2.44
+# -----
+# Session information updated at 2026-08-17 13:50
+```
+
+### Useful shell commands
+
+- `echo $<variable>` (e.g., `echo $PATH`) --- Prints the currently set value of an environment variable.
+- `env` --- Lists the values of all currently set environment variables. (**WARNING**: Look through this before sharing the output with others. Environment variables are often used to store "secrets" like API keys.) Some specific variables to look at are:
+    - `PATH`
+    - `LD_LIBRARY_PATH`
+    - `PKG_CONFIG_PATH`
+- `module list` (on a system with environment modules, like many HPCs) --- Lists the currently loaded environment modules.
+- `which <program>` (e.g., `which python3`) --- Gives the exact path to the script or binary that `<program>` resolves to. This is useful for disambiguating between multiple installed versions of a program (e.g., system-wide vs. user-specific vs. project/environment-specific). For example, on an HPC, the base `which <program>`
+- `<program> --version` (or similar; e.g., `python3 --version`) --- Many programs provide a flag like `--version`, `-v`, `-V`, or similar that prints out the version of the program and immediately exits. (Check your program's help for the exact flag. Note that not all programs have this.).
+
+When writing bash scripts, it may be useful to put several of these commands at the beginning of your script to help with debugging (especially in HPC environments, when you are submitting batch jobs to a queue system that may have a subtly different configuration than the interactive environment).
+
+## Package managers, virtual environments, and lockfiles
+
+Documenting your environment (as above) helps you *diagnose* dependency problems after they happen.
+Virtual environments and lockfiles are how you *prevent* them in the first place.
+
+The core idea behind all of the tools below is the same: instead of one shared, mutable library of packages that every project on your machine draws from, each project gets its own isolated set of packages, pinned to exact versions, recorded in a file that can be checked into version control and handed to a collaborator (or a future version of yourself) to reproduce exactly.
+
+We'll cover this in three parts: R-specific tools, Python-specific tools, and cross-platform tools that manage both language packages and non-language system dependencies (compilers, GDAL, MPI, and the like) together.
+
+### In R
+
+[`renv`][renv] is the standard tool for project-level R dependency management.
+It gives each project its own private library (`renv/library/`) and a lockfile (`renv.lock`) that records the exact version---and source---of every package used.
+
+The typical workflow is iterative rather than declarative:
+you `install.packages()` or `renv::install()` things as you need them, work normally, and then run `renv::snapshot()` to capture the current state of your project library into `renv.lock`.
+A collaborator (or your future self, possibly on a different machine) runs `renv::restore()` to reinstall exactly those versions.
+
+```r
+renv::init()      # set up a project-local library
+renv::snapshot()  # write current package versions to renv.lock
+renv::restore()   # reinstall from renv.lock on a new machine
+```
+
+**Scenario**: You snapshot your project after installing `dplyr 1.2.1`.
+Six months later, a collaborator clones your repository and runs `renv::restore()`.
+Even though CRAN has since released `dplyr 1.3.0`, they get exactly `1.2.1`, because that's what's recorded in `renv.lock` --- their analysis reproduces your results rather than silently picking up new (and possibly breaking) package behavior.
+
+Because packages are installed one at a time via the normal `install.packages()` machinery and only *retroactively* snapshotted, `renv` doesn't solve the full dependency tree up front the way some newer tools do, and it doesn't manage which version of R itself you're running.
+
+A handful of newer, Rust-based tools are worth watching as this space develops, though they're less mature and less widely adopted than `renv`:
+
+- [`rv`][rv] is declarative rather than snapshot-based: you describe desired packages and repositories in `rproject.toml`, and it resolves the full dependency tree up front before installing, writing the result to `rv.lock`. Being a single compiled binary rather than an R package, it can also be used to bootstrap R packages in containers before R itself is fully configured.
+- [`uvr`][uvr] aims to be "the R equivalent of `uv`" (see the Python section below) --- a single fast binary handling package resolution, lockfiles, and R version management together.
+- [`ir`][ir] takes a different angle: rather than managing a whole project's dependencies, it lets individual R scripts declare their own requirements in a frontmatter block (package list, version pins, minimum R version) and runs them with a cached, resolved environment --- closer to Python's PEP 723 inline script metadata (see `uv run` below) than to `renv`'s project-level model.
+
+As with any fast-moving tooling, check each project's current documentation before adopting it for anything you depend on long-term.
+
+Note that all of these --- `renv` included --- only manage **R packages**.
+None of them install or track system-level dependencies like a Fortran compiler, GDAL, or PROJ; if your R packages need those, you're on your own to document and provide them (or you want one of the cross-platform tools below).
+
+### In Python
+
+Python's built-in package manager, [`pip`][pip], installs packages from PyPI (Python's primary package library).
+By default, if executed outside of a virtual environment (see below), `pip install` will try to put packages into your system library, and if that fails, it will fall back to a user-wide location (typically, in a subdirectory of `$HOME`).
+In general, we recommend avoiding bare `pip install` commands ([relevant xkcd](https://xkcd.com/1987/)).
+
+Instead, we recommend using Python's built-in virtual environments capability provided by the standard library's `venv` module:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install pandas xarray
+pip freeze > requirements.txt   # a lockfile-ish snapshot, but see caveats below
+```
+
+`pip` and `venv` work, and they're always available, but they have real limitations for reproducibility: `pip freeze` records whatever happens to be installed, not a resolved dependency graph, so two `pip install -r requirements.txt` runs at different times against the same file can silently produce different results as new compatible releases appear; and neither tool manages *which version of Python itself* you're using.
+
+We strongly recommend [`uv`][uv] instead.
+`uv` is a single fast binary that replaces `pip`, `venv`, `pip-tools`, and `pyenv` all at once:
+it manages Python interpreter installation, project-level virtual environments, and dependency resolution with a proper lockfile (`uv.lock`), and it's dramatically faster than the tools it replaces.
+
+```bash
+uv init forecast-project
+uv add pandas xarray
+uv run python analysis.py    # runs inside the resolved environment automatically
+uv python install 3.13       # uv can also install Python itself
+```
+
+`uv` also supports PEP 723 inline script metadata, letting a single standalone script declare its own dependencies and run reproducibly with no separate project setup:
+
+```python
+# /// script
+# dependencies = ["requests"]
+# ///
+import requests
+```
+
+```bash
+uv run script.py   # resolves and installs requests just for this run
+```
+
+**Scenario**: You share a data-processing script with a colleague.
+With plain `pip`, you'd need to explain how to set up a virtual environment and which `requirements.txt` to use.
+With `uv run script.py` and inline metadata, the script is self-contained: your colleague runs one command and `uv` handles the rest, including fetching a compatible Python interpreter if needed.
+
+Like the R tools above, `pip` and `uv` only manage **Python packages** (and, in `uv`'s case, Python interpreter versions) --- not system libraries (though this is somewhat mitigated through Python [wheels](https://packaging.python.org/en/latest/discussions/package-formats/#what-is-a-wheel)).
+If your Python packages need GDAL, a specific compiler, or other non-Python dependencies, you need one of the cross-platform tools below.
+
+### Cross-platform package managers
+
+The tools above are excellent within a single language, but many scientific computing workflows need things that aren't language packages at all: GDAL, PROJ, HDF5, MPI implementations, specific compiler versions.
+Moreover, some forecasts may combine tools from multiple programming languages that should have shared, mutually-compatible system dependencies.
+The tools in this section manage those alongside (or, often, instead of) language-specific packages.
+
+#### Conda-based (pre-built packages)
+
+[conda][conda] is a general-purpose, language-agnostic package and environment manager.
+It can install Python, R, compilers, and system libraries too, which is why it's popular in the geospatial and scientific computing communities (which often involve libraries like NetCDF or GDAL that are compiled binaries with bindings to multiple languages).
+
+```bash
+conda create -n forecast python=3.13 pandas xarray gdal
+conda activate forecast
+```
+
+conda's historical weakness was its dependency solver, which could be extremely slow on complex environments; [`mamba`][mamba] is a drop-in reimplementation of conda in C++ with a much faster solver, and that same solver (`libmamba`) is now merged into conda itself and used by default.
+
+Our strong recommendation in this category, though, is [`pixi`][pixi].
+`pixi` is a newer, project-based manager built on the conda-forge package ecosystem (so any packages available to conda/mamba will also be available to pixi), but it's dramatically faster than conda, and, notably, it can *also* resolve and install PyPI packages into the same environment (via an embedded `uv`-based resolver), giving you one lockfile that spans both worlds.
+
+```bash
+pixi init forecast-project
+pixi add python=3.13 xarray gdal     # from conda-forge
+pixi add --pypi amerifluxr           # from PyPI, same environment
+pixi run python analysis.py
+```
+
+Dependencies live in `pixi.toml` (or a `[tool.pixi]` table inside `pyproject.toml`), and the fully-resolved result is written to `pixi.lock` for reproducibility.
+`pixi` also supports multiple named environments and "features" within one project (e.g., a `test` environment with extra dependencies), and a `tasks` system for defining reproducible, environment-aware commands.
+
+**Scenario**: Your forecast pipeline needs GDAL (available on conda-forge but awkward to build from source) and a small PyPI-only flux tower package with no conda-forge build.
+`pixi add` resolves both into a single lockfile and environment — something that's fragile to do reliably by hand-mixing `conda` and `pip`.
+
+#### Source-based: Spack
+
+[Spack][spack] takes a different approach, common in HPC environments:
+rather than downloading pre-built binaries, it builds packages from source against a fully-specified "spec" --- package version, compiler, build variants (e.g., with or without MPI), and the versions of every dependency in the graph, recursively, including the compiler toolchain itself.
+
+```bash
+spack install hdf5@1.14.3 %gcc@13.2.0 +mpi
+```
+
+This is _much_ slower than installing pre-built conda packages, but it gives you fine-grained control that matters a lot on HPC systems specifically:
+you can build against the cluster's own MPI implementation and interconnect libraries (rather than a generic pre-built one that may not use the fast interconnect at all), and target the exact compiler and optimization flags available on that hardware.
+Spack environments are captured in a `spack.yaml` file, with a corresponding `spack.lock` for reproducibility, similar in spirit to the lockfiles above.
+
+**Scenario**: You're installing a parallel I/O–heavy geospatial library on an HPC cluster with a vendor-specific MPI and high-speed interconnect.
+A generic conda-forge build of that library would link against a generic MPI and silently lose the performance benefit of the cluster's actual network.
+Building it with Spack against the cluster's own MPI module gets you a binary that actually uses the hardware you're paying for.
+
+#### Nix (advanced)
+
+[Nix][nix] is a purely functional package manager that pushes reproducibility further than any of the tools above.
+Rather than installing into a shared or project-local library that could, in principle, be mutated later, Nix builds each package — a specific version, with a specific build configuration, down through its full dependency graph including the compiler used — into an immutable, content-addressed path under `/nix/store`.
+Two environments built from the same Nix expression are, in principle, bit-for-bit identical, including system libraries, not just language packages.
+
+```bash
+nix-shell -p python313Packages.pandas python313Packages.xarray
+```
+
+That reproducibility comes at a real cost: Nix has a notably steeper learning curve than anything else in this section, with its own expression language and a much larger conceptual surface area.
+It's usually worth reaching for only when you specifically need cross-machine, cross-OS reproducibility that includes system-level dependencies — for example, guaranteeing that a published forecast's full software environment can be reconstructed exactly, years later, regardless of what has changed on any particular machine in the meantime.
+
+For R users specifically, the [`rix`][rix] R package generates Nix expressions for you, so you don't have to write Nix syntax by hand:
+
+```r
+rix::rix(
+  r_ver = "4.6.1",
+  r_pkgs = c("dplyr", "ggplot2"),
+  project_path = ".",
+  overwrite = TRUE
+)
+# writes a default.nix describing this exact environment
+```
+
+**Scenario**: You're archiving the code behind a published forecast alongside a Zenodo DOI.
+A `renv.lock`, `uv.lock`, or `pixi.lock` still depends on CRAN, PyPI, or conda-forge continuing to serve those exact package versions indefinitely.
+A Nix expression, by contrast, pins the entire dependency graph — including system libraries and the compiler toolchain — to specific, content-addressed inputs, which is about as close to a guarantee of long-term reproducibility as currently exists.
+
+---
+
+**Choosing among these**: use `renv` for R-only projects, and `uv` for Python-only projects — both are mature, well-documented, and only manage language packages.
+As soon as you need non-language dependencies (NetCDF, HDF5, GDAL, PROJ, MPI, specific compilers), reach for a cross-platform tool:
+`pixi` for the general case, `spack` when you need HPC-grade control over how something is built against the cluster's own hardware, and Nix only when you need reproducibility guarantees that outlast the package repositories themselves.
+
+[renv]: https://rstudio.github.io/renv/
+[rv]: https://a2-ai.github.io/rv-docs/
+[uvr]: https://nbafrank.github.io/uvr/
+[ir]: https://r-lib.github.io/ir/
+[pip]: https://pip.pypa.io/
+[uv]: https://docs.astral.sh/uv/
+[conda]: https://docs.conda.io/
+[mamba]: https://mamba.readthedocs.io/
+[pixi]: https://pixi.sh/
+[spack]: https://spack.io/
+[nix]: https://nixos.org/
+[rix]: https://docs.ropensci.org/rix/
+
+## Containers and virtual machines
+
+TODO: Brief description of containers and virtual machines.
+
+TODO: Why you would want to use containers/VMs instead of just package managers --- OS-specific things; kubernetes; cloud computing
+
+TODO: Containers / VMs can be used *alongside* package managers.
+
+TODO: Container technologies -- Docker; Apple container; podman; Apptainer (formerly, singularity). Emphasize the extent to which they are interoperable. Note important differences where they exist.
+
+TODO: Examples of container definition files (e.g., Dockerfile) relevant to forecasting
+
+TODO: Virtual machines --- why you would want to use them over containers.
