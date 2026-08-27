@@ -376,7 +376,7 @@ Our strong recommendation in this category, though, is [`pixi`][pixi].
 ```bash
 pixi init forecast-project
 pixi add python=3.13 xarray gdal     # from conda-forge
-pixi add --pypi amerifluxr           # from PyPI, same environment
+pixi add --pypi fluxnet-shuttle      # from PyPI, same environment
 pixi run python analysis.py
 ```
 
