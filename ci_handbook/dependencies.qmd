@@ -227,6 +227,42 @@ session_info.show()
 
 When writing bash scripts, it may be useful to put several of these commands at the beginning of your script to help with debugging (especially in HPC environments, when you are submitting batch jobs to a queue system that may have a subtly different configuration than the interactive environment).
 
+### How to use these commands
+
+The critical thing with the commands above is to capture their outputs in the relevant context.
+There are two major contexts / use-cases to consider:
+
+One is when you want to link specific results to the exact environment used to produce them.
+This is useful when sharing simulation results to a data repository like Zenodo.
+In this case, a good general strategy is to include snippets like these in all scripts used in your core workflow, and --- when actually executing the scripts --- to capture the script output messages (`stdout` and `stderr` streams) in a log file that is stored alongside the output.
+For example, in R, you might have a script called `01_process_data.R` like this:
+
+
+```r
+library(readr)
+library(dplyr)
+library(tidyr)
+
+message("---------")
+message("Session information:")
+
+sessionInfo()
+
+message("---------")
+message("Begin process data")
+# Processing code...
+message("Complete")
+```
+
+Then, run the script as follows: `Rscript 01_process_data.R 2>&1 | tee results/01_process_data.log`
+(or, for an R-specific approach, use built-in utilities like `capture.output` or `sink` to capture the output of the `sessionInfo` command and write it to a specific location).
+
+The second major use case is when you are anticipating moving your code to another machine.
+In this case, rather than being attached to specific outputs, your dependency information (also known a "colophon") should be saved under version control alongside your code.
+One approach might be to have a script like `generate_colophon.R` that loads all the packages you need for your analysis, writes the output of `sessionInfo()` to a file like `colophon.log`, and exits.
+The file `colophon.log` would then be version controlled with the code.
+Note, however, that although an approach like this is better than not capturing the information at all, project-level package managers (see next section) offer far better approaches to capturing the state of the current environment.
+
 ## Package managers, virtual environments, and lockfiles
 
 Documenting your environment (as above) helps you *diagnose* dependency problems after they happen.
