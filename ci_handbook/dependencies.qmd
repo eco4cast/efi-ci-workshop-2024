@@ -399,6 +399,8 @@ This is _much_ slower than installing pre-built conda packages, but it gives you
 you can build against the cluster's own MPI implementation and interconnect libraries (rather than a generic pre-built one that may not use the fast interconnect at all), and target the exact compiler and optimization flags available on that hardware.
 Spack environments are captured in a `spack.yaml` file, with a corresponding `spack.lock` for reproducibility, similar in spirit to the lockfiles above.
 
+TODO: Expand on spack environments (https://pages.doit.wisc.edu/smph-public/smph-it/informatics/infrastructure/platform-r/mirrors/spack/-/blob/v1.2.0/lib/spack/docs/environments.rst) and how they might
+
 **Scenario**: You're installing a parallel I/O–heavy geospatial library on an HPC cluster with a vendor-specific MPI and high-speed interconnect.
 A generic conda-forge build of that library would link against a generic MPI and silently lose the performance benefit of the cluster's actual network.
 Building it with Spack against the cluster's own MPI module gets you a binary that actually uses the hardware you're paying for.
@@ -457,10 +459,25 @@ TODO: Brief description of containers and virtual machines.
 
 TODO: Why you would want to use containers/VMs instead of just package managers --- OS-specific things; kubernetes; cloud computing
 
-TODO: Containers / VMs can be used *alongside* package managers.
-
-TODO: Container technologies -- Docker; Apple container; podman; Apptainer (formerly, singularity). Emphasize the extent to which they are interoperable. Note important differences where they exist.
+TODO: Container technologies -- Generic OCI standard; common runtimes: Docker; Apple container; podman; Apptainer (formerly, singularity). Emphasize the extent to which they are interoperable. Note important differences where they exist.
 
 TODO: Examples of container definition files (e.g., Dockerfile) relevant to forecasting
+TODO: Examples of container-based workflows.
 
-TODO: Virtual machines --- why you would want to use them over containers.
+TODO: Containers / VMs can be used *alongside* package managers.
+
+Containers can be an excellent choice for reproducibility _conditioned on the existence of (or ability to install) a container runtime on your target computational platform_.
+TODO: Expand on this. Windows-specific issues? Systems without `sudo` access. Docker is open source, but Docker Desktop (required on Windows, macOS) is proprietary.
+
+TODO: Some incompatibilities between container runtimes (docker vs. podman vs. Apple container). Incompatibilities between x86 vs. ARM.
+
+TODO: Virtual machines --- why you would want to use them over containers. Generally, just use containers, but use VMs when you need GUI environments, internally-saved state.
+
+
+# Concluding remarks: Be thoughtful about dependencies
+
+Capabilities provided by dependencies are often convenient and powerful.
+However, as discussed above, dependency management can be difficult --- even with good tooling --- and introduces additional complexity into a project.
+Increasingly, dependencies --- and repositories where dependencies are hosted (like PyPI and npm) are also targets for supply chain attacks, and out-of-date dependencies are a very common source of CVEs.
+Dependencies also introduce additional legal burdens, especially when distributed under licenses with provisions related to attribution (e.g., CC-BY <TODO real license?>), copyleft (e.g., GPL <TODO exact version>), or category-based usage (e.g., TODO business competitor license).
+TODO: more here
