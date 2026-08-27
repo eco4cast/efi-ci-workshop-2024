@@ -9,4 +9,71 @@ reading-time: true
 image: "../images/workflow.png"
 ---
 
-:construction: Under Construction :construction: 
+# Introduction
+
+An ecological forecasting workflow --- like many scientific analysis workflows --- can usually be decomposed into several distinct logical steps.
+For example:
+
+- Downloading input data
+- Preprocessing input data
+- Running the forecast model
+- Converting raw model outputs
+- Visualization and reporting
+- Publishing results to a website or data repository
+
+It is often possible (and even convenient) to perform all of these steps in a single long linear script or program,
+without too much careful thought about the specific steps being performed.
+However, as workflows get larger or more complex, it becomes increasingly worthwhile to think through the steps being performed and how these steps should be executed.
+
+A good general principle of workflow design is to separate each step's **interface** --- the parts of the step exposed to the outside world (most commonly, the step's inputs and outputs) --- from the step's **implementation** --- the details of how the step actually works.
+(This is directly analogous to good software design: A function's interface are its arguments and return values, and the implementation is the stuff in the middle.
+Good functions are written such that you can rely on their interfaces without relying on --- or even knowing --- anything about their implementation).
+Flow charts can be an effective way of visualizing this:
+
+```{mermaid}
+flowchart TB
+  dates([2026-08-01 -- 2026-08-07])
+  download[Download inputs]
+  process_inputs[Process inputs]
+  raw_inputs[/Raw input data/]
+  proc_inputs[/Processed input data/]
+  run_forecast[Forecast model]
+  raw_outputs[/Raw model output/]
+  process_outputs[Process model output]
+  proc_outputs[/Standardized model output/]
+  publish[Publish to Zenodo]
+  visualize[Visualize]
+  figures[/Figures/]
+
+  dates --> download --> raw_inputs --> process_inputs --> proc_inputs
+  proc_inputs --> run_forecast --> raw_outputs --> process_outputs --> proc_outputs
+  proc_outputs --> publish
+  proc_outputs --> visualize --> figures
+```
+
+In this workflow, each step will work as long as it has the inputs it expects.
+For example,
+as long as you have "Processed input data" in the format expected by "Forecast model", the "Forecast model" and all downstream steps will work.
+This gives you a lot of flexibility upstream of the "Forecast model" step --- as long as it "looks" like "Processed input data", you can pass hand-curated test data; simulated data from a completely independent script; or anything else into your pipeline to test the forecast and downstream steps.
+
+## Right-sizing workflow steps
+
+There is no single set of right answers for how "big" each workflow step should be or how many steps a workflow should have.
+All else being equal, having fewer steps is generally better than more, as each additional workflow step introduces some complexity into your pipeline:
+Anything that lives inside a step's implementation can be freely changed without affecting the overall workflow, but once something becomes its own step with its own interface, changing it becomes harder because you have to consider the other workflow steps.
+
+That said, all else is rarely equal, and there are many very good reasons for breaking up workflows into smaller steps, such as:  
+
+- Some of the steps in your workflow may be computationally expensive (e.g., running the forecast model) or time-consuming (e.g., downloading inputs), so you want to only run these steps when their inputs have changed. This is especially true when you are engaged in highly iterative activities like development, debugging, or visualization.
+- Different parts of your workflow may be most conveniently implemented in different computational environments or programming languages. For example, you might want to use the R `amerifluxr` package for downloading eddy covariance tower data from Ameriflux sites and the Python `icoscp` library for ICOS sites, while your forecast model may be written in Fortran.
+- Large monolithic scripts --- especially ones mostly written in the global environment (i.e., without lots of functions) --- can be hard to navigate, understand, and debug. Such scripts are also prone to congestion of the namespace (e.g., multiple objects called `dat` that get accidentally overwritten) or memory (e.g., having multiple copies of big datasets loaded in memory; or keeping things in memory that aren't necessary for the current processing step).
+
+# Workflow implementation
+
+Once you have mapped out the logical organization of your workflow, there are many ways that the workflow can be stored in code and executed.
+
+Simplest: Functions combined with a driver script.
+
+```r
+
+```

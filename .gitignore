@@ -8,3 +8,9 @@
 docs/
 
 *.Rproj
+
+# Otter files (from neovim integration)
+*.qmd.otter.*
+
+# intermediate quarto notebook files
+**/*.quarto_ipynb
